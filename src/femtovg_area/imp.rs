@@ -704,6 +704,14 @@ impl FemtoVgAreaMut {
         let prev_scale = self.scale_factor;
         let mut center_offset = Vec2D::zero();
 
+        // 计算预留给顶栏（主工具栏 + 弹出样式栏）及屏幕边缘的安全边距
+        let top_safe_margin = (96.0 * (canvas_height / 1066.0)).max(96.0);
+        let bottom_safe_margin = (20.0 * (canvas_height / 1066.0)).max(20.0);
+        let side_safe_margin = (20.0 * (canvas_width / 1706.0)).max(20.0);
+
+        let avail_w = (canvas_width - 2.0 * side_safe_margin).max(10.0);
+        let avail_h = (canvas_height - top_safe_margin - bottom_safe_margin).max(10.0);
+
         // update scale_factor
         if self.zoom_scale != 0.0 {
             if self.zoom_scale != self.last_scale {
@@ -733,10 +741,15 @@ impl FemtoVgAreaMut {
                 self.scale_factor = self.zoom_scale;
             }
         } else {
-            // 在剩余的空间内尽可能放大截图（保持长宽比最大化填满可用空间）
-            let scale_x = canvas_width / image_width;
-            let scale_y = canvas_height / image_height;
+            // 在保留两栏安全距离与边缘间距的剩余空间内，尽可能最大化缩放截图并保持比例
+            let scale_x = avail_w / image_width;
+            let scale_y = avail_h / image_height;
             self.scale_factor = scale_x.min(scale_y);
+
+            center_offset = Vec2D::new(
+                (canvas_width - image_width * self.scale_factor) / 2.0,
+                top_safe_margin + (avail_h - image_height * self.scale_factor) / 2.0,
+            );
         }
 
         // final offset
