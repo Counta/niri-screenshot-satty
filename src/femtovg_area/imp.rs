@@ -987,6 +987,10 @@ impl FemtoVgAreaMut {
         None
     }
 
+    pub fn hit_test_any_drawable(&self, point: Vec2D, tolerance: f32) -> bool {
+        self.drawables.iter().any(|d| d.is_transformable() && d.hit_test(point, tolerance))
+    }
+
     pub fn delete_selected(&mut self) -> bool {
         if let Some(idx) = self.selected_index.take() {
             if idx < self.drawables.len() {

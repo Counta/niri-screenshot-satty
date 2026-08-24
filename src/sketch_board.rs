@@ -197,15 +197,10 @@ impl InputEvent {
     fn handle_event_mouse_input(&mut self, renderer: &FemtoVGArea) -> Option<ToolUpdateResult> {
         if let InputEvent::Mouse(me) = self {
             match me.type_ {
-                MouseEventType::Click => {
-                    me.pos = renderer.abs_canvas_to_image_coordinates(me.pos);
-                    None
-                }
-                MouseEventType::Release => {
-                    me.pos = renderer.abs_canvas_to_image_coordinates(me.pos);
-                    None
-                }
-                MouseEventType::BeginDrag => {
+                MouseEventType::Click
+                | MouseEventType::Release
+                | MouseEventType::BeginDrag
+                | MouseEventType::PointerPos => {
                     me.pos = renderer.abs_canvas_to_image_coordinates(me.pos);
                     None
                 }
@@ -790,6 +785,7 @@ impl SketchBoard {
                 if tool != Tools::Pointer {
                     self.renderer.set_selected_index(None);
                     self.vector_drag = None;
+                    self.renderer.set_cursor_from_name(None);
                 }
 
                 // deactivate old tool and save drawable, if any
@@ -1329,25 +1325,37 @@ impl Component for SketchBoard {
                                             if handle == SelectionHandle::Rotate {
                                                 if let Some((center, rot)) = self.renderer.selected_center_and_rotation() {
                                                     self.vector_drag = Some(VectorDragMode::Rotate { start_pos: pos, start_rot: rot, center });
+                                                    self.renderer.set_cursor_from_name(Some("crosshair"));
                                                     self.renderer.request_render(&[]);
                                                     vector_drag_result = Some(ToolUpdateResult::Redraw);
                                                 }
                                             } else if handle == SelectionHandle::Body {
                                                 self.vector_drag = Some(VectorDragMode::Move { last_offset: Vec2D::zero() });
+                                                self.renderer.set_cursor_from_name(Some("grabbing"));
                                                 self.renderer.request_render(&[]);
                                                 vector_drag_result = Some(ToolUpdateResult::Redraw);
                                             } else if let Some((center, _)) = self.renderer.selected_center_and_rotation() {
                                                 self.vector_drag = Some(VectorDragMode::Scale { handle, start_pos: pos, last_scale: 1.0, center });
+                                                let cursor = match handle {
+                                                    SelectionHandle::TopLeft | SelectionHandle::BottomRight => "nwse-resize",
+                                                    SelectionHandle::TopRight | SelectionHandle::BottomLeft => "nesw-resize",
+                                                    SelectionHandle::TopMiddle | SelectionHandle::BottomMiddle => "ns-resize",
+                                                    SelectionHandle::LeftMiddle | SelectionHandle::RightMiddle => "ew-resize",
+                                                    _ => "move",
+                                                };
+                                                self.renderer.set_cursor_from_name(Some(cursor));
                                                 self.renderer.request_render(&[]);
                                                 vector_drag_result = Some(ToolUpdateResult::Redraw);
                                             }
                                         } else if let Some(_) = self.renderer.select_at(pos, 15.0) {
                                             self.vector_drag = Some(VectorDragMode::Move { last_offset: Vec2D::zero() });
+                                            self.renderer.set_cursor_from_name(Some("grabbing"));
                                             self.renderer.request_render(&[]);
                                             vector_drag_result = Some(ToolUpdateResult::Redraw);
                                         } else {
                                             self.vector_drag = None;
                                             self.renderer.set_selected_index(None);
+                                            self.renderer.set_cursor_from_name(None);
                                             self.renderer.request_render(&[]);
                                         }
                                     }
@@ -1382,6 +1390,7 @@ impl Component for SketchBoard {
                                     MouseEventType::EndDrag if me.button == MouseButton::Primary => {
                                         if self.vector_drag.is_some() {
                                             self.vector_drag = None;
+                                            self.renderer.set_cursor_from_name(None);
                                             self.renderer.request_render(&[]);
                                             vector_drag_result = Some(ToolUpdateResult::Redraw);
                                         }
@@ -1392,6 +1401,25 @@ impl Component for SketchBoard {
                                                 self.renderer.select_at(me.pos, 15.0);
                                                 self.renderer.request_render(&[]);
                                                 vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                            }
+                                        }
+                                    }
+                                    MouseEventType::PointerPos => {
+                                        if self.vector_drag.is_none() {
+                                            if let Some(handle) = self.renderer.hit_test_handle(me.pos) {
+                                                let cursor = match handle {
+                                                    SelectionHandle::Rotate => "crosshair",
+                                                    SelectionHandle::Body => "grab",
+                                                    SelectionHandle::TopLeft | SelectionHandle::BottomRight => "nwse-resize",
+                                                    SelectionHandle::TopRight | SelectionHandle::BottomLeft => "nesw-resize",
+                                                    SelectionHandle::TopMiddle | SelectionHandle::BottomMiddle => "ns-resize",
+                                                    SelectionHandle::LeftMiddle | SelectionHandle::RightMiddle => "ew-resize",
+                                                };
+                                                self.renderer.set_cursor_from_name(Some(cursor));
+                                            } else if self.renderer.hit_test_any_drawable(me.pos, 10.0) {
+                                                self.renderer.set_cursor_from_name(Some("pointer"));
+                                            } else {
+                                                self.renderer.set_cursor_from_name(None);
                                             }
                                         }
                                     }

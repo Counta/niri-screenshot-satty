@@ -195,6 +195,14 @@ impl FemtoVGArea {
             .hit_test_handle(point)
     }
 
+    pub fn hit_test_any_drawable(&self, point: Vec2D, tolerance: f32) -> bool {
+        self.imp()
+            .inner()
+            .as_ref()
+            .expect("Did you call init before using FemtoVgArea?")
+            .hit_test_any_drawable(point, tolerance)
+    }
+
     pub fn selected_index(&self) -> Option<usize> {
         self.imp()
             .inner()
