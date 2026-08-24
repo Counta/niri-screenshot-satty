@@ -1,4 +1,5 @@
 mod imp;
+pub use imp::SelectionHandle;
 
 use std::{cell::RefCell, rc::Rc, sync::OnceLock};
 
@@ -176,5 +177,85 @@ impl FemtoVGArea {
 
     pub fn resize(&self, width: i32, height: i32) {
         self.imp().resize(width, height);
+    }
+
+    pub fn select_at(&self, point: Vec2D, tolerance: f32) -> Option<usize> {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .select_at(point, tolerance)
+    }
+
+    pub fn hit_test_handle(&self, point: Vec2D) -> Option<SelectionHandle> {
+        self.imp()
+            .inner()
+            .as_ref()
+            .expect("Did you call init before using FemtoVgArea?")
+            .hit_test_handle(point)
+    }
+
+    pub fn selected_index(&self) -> Option<usize> {
+        self.imp()
+            .inner()
+            .as_ref()
+            .expect("Did you call init before using FemtoVgArea?")
+            .selected_index
+    }
+
+    pub fn set_selected_index(&self, idx: Option<usize>) {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .selected_index = idx;
+    }
+
+    pub fn delete_selected(&self) -> bool {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .delete_selected()
+    }
+
+    pub fn translate_selected(&self, delta: Vec2D) {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .translate_selected(delta);
+    }
+
+    pub fn scale_selected(&self, factor: Vec2D, center: Vec2D) {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .scale_selected(factor, center);
+    }
+
+    pub fn rotate_selected(&self, delta_radians: f32) {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .rotate_selected(delta_radians);
+    }
+
+    pub fn set_rotation_selected(&self, radians: f32) {
+        self.imp()
+            .inner()
+            .as_mut()
+            .expect("Did you call init before using FemtoVgArea?")
+            .set_rotation_selected(radians);
+    }
+
+    pub fn selected_center_and_rotation(&self) -> Option<(Vec2D, f32)> {
+        self.imp()
+            .inner()
+            .as_ref()
+            .expect("Did you call init before using FemtoVgArea?")
+            .selected_center_and_rotation()
     }
 }

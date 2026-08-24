@@ -114,6 +114,27 @@ impl Vec2D {
         let dy = self.y - other.y;
         (dx * dx + dy * dy).sqrt()
     }
+
+    pub fn rotate_around(&self, center: Vec2D, radians: f32) -> Vec2D {
+        let cos = radians.cos();
+        let sin = radians.sin();
+        let dx = self.x - center.x;
+        let dy = self.y - center.y;
+        Vec2D::new(
+            center.x + dx * cos - dy * sin,
+            center.y + dx * sin + dy * cos,
+        )
+    }
+
+    pub fn distance_to_segment(&self, a: Vec2D, b: Vec2D) -> f32 {
+        let l2 = (a.x - b.x).powi(2) + (a.y - b.y).powi(2);
+        if l2 < 0.0001 {
+            return self.distance_to(&a);
+        }
+        let t = (((self.x - a.x) * (b.x - a.x) + (self.y - a.y) * (b.y - a.y)) / l2).clamp(0.0, 1.0);
+        let proj = Vec2D::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+        self.distance_to(&proj)
+    }
 }
 
 impl Add for Vec2D {

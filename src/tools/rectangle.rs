@@ -22,6 +22,7 @@ pub struct Rectangle {
     style: Style,
     centered: bool,
     finishing: bool,
+    pub rotation: f32,
 }
 
 impl Drawable for Rectangle {
@@ -37,6 +38,13 @@ impl Drawable for Rectangle {
         };
 
         canvas.save();
+        if self.rotation.abs() > 0.0001 {
+            let center = self.center();
+            canvas.translate(center.x, center.y);
+            canvas.rotate(self.rotation);
+            canvas.translate(-center.x, -center.y);
+        }
+
         let mut path = Path::new();
         path.rounded_rect(
             self.top_left.x,
@@ -58,6 +66,75 @@ impl Drawable for Rectangle {
         canvas.restore();
 
         Ok(())
+    }
+    fn is_transformable(&self) -> bool {
+        self.size.is_some()
+    }
+
+    fn center(&self) -> Vec2D {
+        if let Some(size) = self.size {
+            self.top_left + size * 0.5
+        } else {
+            self.top_left
+        }
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        self.size.map(|s| {
+            let (min_x, max_x) = if s.x >= 0.0 {
+                (self.top_left.x, self.top_left.x + s.x)
+            } else {
+                (self.top_left.x + s.x, self.top_left.x)
+            };
+            let (min_y, max_y) = if s.y >= 0.0 {
+                (self.top_left.y, self.top_left.y + s.y)
+            } else {
+                (self.top_left.y + s.y, self.top_left.y)
+            };
+            (Vec2D::new(min_x, min_y), Vec2D::new(max_x, max_y))
+        })
+    }
+
+    fn rotation(&self) -> f32 {
+        self.rotation
+    }
+
+    fn set_rotation(&mut self, radians: f32) {
+        self.rotation = radians;
+    }
+
+    fn rotate(&mut self, delta_radians: f32) {
+        self.rotation += delta_radians;
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        let center = self.center();
+        let unrot = point.rotate_around(center, -self.rotation);
+        if let Some((min, max)) = self.bounds() {
+            unrot.x >= min.x - tolerance
+                && unrot.x <= max.x + tolerance
+                && unrot.y >= min.y - tolerance
+                && unrot.y <= max.y + tolerance
+        } else {
+            false
+        }
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.top_left += delta;
+        self.origin += delta;
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        if let Some(size) = self.size {
+            let old_center = self.center();
+            let new_size = Vec2D::new(
+                (size.x * factor.x).abs().max(5.0),
+                (size.y * factor.y).abs().max(5.0),
+            );
+            self.size = Some(new_size);
+            self.top_left = old_center - new_size * 0.5;
+        }
     }
 }
 
@@ -101,6 +178,7 @@ impl Tool for RectangleTool {
                 self.rectangle = Some(Rectangle {
                     origin: event.pos,
                     top_left: event.pos,
+                    rotation: 0.0,
                     size: None,
                     style: self.style,
                     centered: false,

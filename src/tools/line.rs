@@ -52,6 +52,64 @@ impl Drawable for Line {
 
         Ok(())
     }
+    fn is_transformable(&self) -> bool {
+        self.direction.is_some()
+    }
+
+    fn center(&self) -> Vec2D {
+        let end = if let Some(d) = self.direction {
+            self.start + d
+        } else {
+            self.start
+        };
+        (self.start + end) * 0.5
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        let end = if let Some(d) = self.direction {
+            self.start + d
+        } else {
+            self.start
+        };
+        Some((
+            Vec2D::new(self.start.x.min(end.x), self.start.y.min(end.y)),
+            Vec2D::new(self.start.x.max(end.x), self.start.y.max(end.y)),
+        ))
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        if let Some(d) = self.direction {
+            let end = self.start + d;
+            let tol = tolerance + self.style.size.to_line_width(self.style.annotation_size_factor) * 0.5;
+            point.distance_to_segment(self.start, end) <= tol
+        } else {
+            false
+        }
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.start += delta;
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        if let Some(d) = self.direction {
+            let center = self.center();
+            let avg_factor = (factor.x + factor.y) * 0.5;
+            let new_d = d * avg_factor;
+            self.direction = Some(new_d);
+            self.start = center - new_d * 0.5;
+        }
+    }
+
+    fn rotate(&mut self, delta_radians: f32) {
+        if let Some(d) = self.direction {
+            let center = self.center();
+            let start = self.start.rotate_around(center, delta_radians);
+            let end = (self.start + d).rotate_around(center, delta_radians);
+            self.start = start;
+            self.direction = Some(end - start);
+        }
+    }
 }
 
 impl Tool for LineTool {

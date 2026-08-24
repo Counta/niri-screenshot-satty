@@ -118,6 +118,36 @@ impl Drawable for Marker {
     fn handle_redo(&mut self) {
         *self.tool_next_number.borrow_mut() = self.number + 1;
     }
+
+    fn is_transformable(&self) -> bool {
+        true
+    }
+
+    fn center(&self) -> Vec2D {
+        self.pos
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        let r = 24.0 * self.style.annotation_size_factor;
+        Some((
+            Vec2D::new(self.pos.x - r, self.pos.y - r),
+            Vec2D::new(self.pos.x + r, self.pos.y + r),
+        ))
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        let r = 24.0 * self.style.annotation_size_factor + tolerance;
+        point.distance_to(&self.pos) <= r
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.pos += delta;
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        let avg = (factor.x + factor.y) * 0.5;
+        self.style.annotation_size_factor = (self.style.annotation_size_factor * avg).clamp(0.2, 5.0);
+    }
 }
 
 impl MarkerTool {

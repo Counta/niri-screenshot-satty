@@ -18,7 +18,7 @@ use relm4::gtk::gdk::{DisplayManager, Key, ModifierType, Texture};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, gtk};
 
 use crate::configuration::{APP_CONFIG, Action};
-use crate::femtovg_area::FemtoVGArea;
+use crate::femtovg_area::{FemtoVGArea, SelectionHandle};
 use crate::ime::pango_adapter::spans_from_pango_attrs;
 use crate::keybindings::{ActionTrigger, ShortcutCommand, ShortcutRegistry};
 use crate::math::Vec2D;
@@ -32,6 +32,13 @@ type RenderedImage = Img<Vec<RGBA<u8>>>;
 const SAVE_AS_LAST_DIR_FILE: &str = "save_as_last_dir";
 const SAVE_AS_LAST_DIR_MAX_BYTES: u64 = 10_000;
 
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VectorDragMode {
+    Move { last_pos: Vec2D },
+    Rotate { start_pos: Vec2D, start_rot: f32, center: Vec2D },
+    Scale { handle: SelectionHandle, last_pos: Vec2D, center: Vec2D },
+}
 #[derive(Debug, Clone)]
 pub enum SketchBoardInput {
     InputEvent(InputEvent),
@@ -279,6 +286,7 @@ pub struct SketchBoard {
     style: Style,
     im_context: gtk::IMMulticontext,
     last_saved_filepath: RefCell<Option<String>>,
+    vector_drag: Option<VectorDragMode>,
 }
 
 impl SketchBoard {
@@ -1231,6 +1239,35 @@ impl Component for SketchBoard {
         let result = match msg {
             SketchBoardInput::InputEvent(mut ie) => {
                 if let InputEvent::Key(ke) = ie {
+                    if self.renderer.selected_index().is_some() {
+                        if matches!(ke.key, Key::Delete | Key::BackSpace) {
+                            if self.renderer.delete_selected() {
+                                self.renderer.request_render(&[]);
+                                return ();
+                            }
+                        }
+                        if ke.key == Key::Escape {
+                            self.renderer.set_selected_index(None);
+                            self.renderer.request_render(&[]);
+                            self.refresh_screen();
+                            return ();
+                        }
+                        if matches!(ke.key, Key::Up | Key::Down | Key::Left | Key::Right) {
+                            let step = if ke.modifier.intersects(ModifierType::SHIFT_MASK) { 10.0 } else { 1.0 };
+                            let delta = match ke.key {
+                                Key::Up => Vec2D::new(0.0, -step),
+                                Key::Down => Vec2D::new(0.0, step),
+                                Key::Left => Vec2D::new(-step, 0.0),
+                                Key::Right => Vec2D::new(step, 0.0),
+                                _ => Vec2D::zero(),
+                            };
+                            self.renderer.translate_selected(delta);
+                            self.renderer.request_render(&[]);
+                            self.refresh_screen();
+                            return ();
+                        }
+                    }
+
                     let active_tool_result = self
                         .active_tool
                         .borrow_mut()
@@ -1274,7 +1311,89 @@ impl Component for SketchBoard {
                         | ToolUpdateResult::RedrawAndStopPropagation => active_tool_result,
                         _ => {
                             let is_pointer = self.active_tool_type() == Tools::Pointer;
-                            if let Some(result) = ie.handle_mouse_event(&self.renderer, is_pointer) {
+                            let mut vector_drag_result = None;
+
+                            if let InputEvent::Mouse(me) = &ie
+                                && is_pointer
+                                && !me.modifier.intersects(ModifierType::CONTROL_MASK)
+                            {
+                                match me.type_ {
+                                    MouseEventType::BeginDrag if me.button == MouseButton::Primary => {
+                                        let pos = me.pos;
+                                        if let Some(handle) = self.renderer.hit_test_handle(pos) {
+                                            if handle == SelectionHandle::Rotate {
+                                                if let Some((center, rot)) = self.renderer.selected_center_and_rotation() {
+                                                    self.vector_drag = Some(VectorDragMode::Rotate { start_pos: pos, start_rot: rot, center });
+                                                    self.renderer.request_render(&[]);
+                                                    vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                                }
+                                            } else if handle == SelectionHandle::Body {
+                                                self.vector_drag = Some(VectorDragMode::Move { last_pos: pos });
+                                                self.renderer.request_render(&[]);
+                                                vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                            } else if let Some((center, _)) = self.renderer.selected_center_and_rotation() {
+                                                self.vector_drag = Some(VectorDragMode::Scale { handle, last_pos: pos, center });
+                                                self.renderer.request_render(&[]);
+                                                vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                            }
+                                        } else if let Some(_) = self.renderer.select_at(pos, 10.0) {
+                                            self.vector_drag = Some(VectorDragMode::Move { last_pos: pos });
+                                            self.renderer.request_render(&[]);
+                                            vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                        } else {
+                                            self.vector_drag = None;
+                                            self.renderer.set_selected_index(None);
+                                            self.renderer.request_render(&[]);
+                                        }
+                                    }
+                                    MouseEventType::UpdateDrag if me.button == MouseButton::Primary => {
+                                        if let Some(drag_mode) = self.vector_drag {
+                                            match drag_mode {
+                                                VectorDragMode::Move { last_pos } => {
+                                                    let delta = me.pos - last_pos;
+                                                    self.renderer.translate_selected(delta);
+                                                    self.vector_drag = Some(VectorDragMode::Move { last_pos: me.pos });
+                                                }
+                                                VectorDragMode::Rotate { start_pos, start_rot, center } => {
+                                                    let cur_angle = (me.pos.y - center.y).atan2(me.pos.x - center.x);
+                                                    let start_angle = (start_pos.y - center.y).atan2(start_pos.x - center.x);
+                                                    self.renderer.set_rotation_selected(start_rot + (cur_angle - start_angle));
+                                                }
+                                                VectorDragMode::Scale { handle, last_pos, center } => {
+                                                    let prev_dist = (last_pos - center).norm().max(5.0);
+                                                    let cur_dist = (me.pos - center).norm().max(5.0);
+                                                    let ratio = cur_dist / prev_dist;
+                                                    self.renderer.scale_selected(Vec2D::new(ratio, ratio), center);
+                                                    self.vector_drag = Some(VectorDragMode::Scale { handle, last_pos: me.pos, center });
+                                                }
+                                            }
+                                            self.renderer.request_render(&[]);
+                                            vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                        }
+                                    }
+                                    MouseEventType::EndDrag if me.button == MouseButton::Primary => {
+                                        if self.vector_drag.is_some() {
+                                            self.vector_drag = None;
+                                            self.renderer.request_render(&[]);
+                                            vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                        }
+                                    }
+                                    MouseEventType::Click | MouseEventType::Release if me.button == MouseButton::Primary => {
+                                        if self.vector_drag.is_none() {
+                                            if self.renderer.hit_test_handle(me.pos).is_none() {
+                                                self.renderer.select_at(me.pos, 10.0);
+                                                self.renderer.request_render(&[]);
+                                                vector_drag_result = Some(ToolUpdateResult::Redraw);
+                                            }
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+
+                            if let Some(res) = vector_drag_result {
+                                res
+                            } else if let Some(result) = ie.handle_mouse_event(&self.renderer, is_pointer) {
                                 result
                             } else {
                                 active_tool_result
@@ -1397,6 +1516,7 @@ impl Component for SketchBoard {
             tools,
             im_context,
             last_saved_filepath: RefCell::new(None),
+            vector_drag: None,
         };
 
         let area = &mut model.renderer;

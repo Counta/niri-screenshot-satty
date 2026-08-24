@@ -21,6 +21,7 @@ pub struct Ellipse {
     style: Style,
     centered: bool,
     finishing: bool,
+    pub rotation: f32,
 }
 
 impl Drawable for Ellipse {
@@ -36,6 +37,12 @@ impl Drawable for Ellipse {
         };
 
         canvas.save();
+        if self.rotation.abs() > 0.0001 {
+            canvas.translate(self.middle.x, self.middle.y);
+            canvas.rotate(self.rotation);
+            canvas.translate(-self.middle.x, -self.middle.y);
+        }
+
         let mut path = Path::new();
         path.ellipse(self.middle.x, self.middle.y, radii.x, radii.y);
 
@@ -51,6 +58,66 @@ impl Drawable for Ellipse {
         canvas.restore();
 
         Ok(())
+    }
+    fn is_transformable(&self) -> bool {
+        self.radii.is_some()
+    }
+
+    fn center(&self) -> Vec2D {
+        self.middle
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        self.radii.map(|r| {
+            (
+                Vec2D::new(self.middle.x - r.x.abs(), self.middle.y - r.y.abs()),
+                Vec2D::new(self.middle.x + r.x.abs(), self.middle.y + r.y.abs()),
+            )
+        })
+    }
+
+    fn rotation(&self) -> f32 {
+        self.rotation
+    }
+
+    fn set_rotation(&mut self, radians: f32) {
+        self.rotation = radians;
+    }
+
+    fn rotate(&mut self, delta_radians: f32) {
+        self.rotation += delta_radians;
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        let unrot = point.rotate_around(self.middle, -self.rotation);
+        if let Some(r) = self.radii {
+            let rx = r.x.abs() + tolerance;
+            let ry = r.y.abs() + tolerance;
+            if rx > 0.0 && ry > 0.0 {
+                let dx = (unrot.x - self.middle.x) / rx;
+                let dy = (unrot.y - self.middle.y) / ry;
+                dx * dx + dy * dy <= 1.0
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.middle += delta;
+        self.origin += delta;
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        if let Some(radii) = self.radii {
+            let new_radii = Vec2D::new(
+                (radii.x * factor.x).abs().max(3.0),
+                (radii.y * factor.y).abs().max(3.0),
+            );
+            self.radii = Some(new_radii);
+        }
     }
 }
 
@@ -101,6 +168,7 @@ impl Tool for EllipseTool {
                     middle: event.pos,
                     radii: None,
                     style: self.style,
+                    rotation: 0.0,
                     centered: true,
                     finishing: false,
                 });

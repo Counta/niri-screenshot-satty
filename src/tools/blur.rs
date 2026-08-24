@@ -161,6 +161,64 @@ impl Drawable for Blur {
         }
         Ok(())
     }
+
+    fn is_transformable(&self) -> bool {
+        self.size.is_some()
+    }
+
+    fn center(&self) -> Vec2D {
+        if let Some(size) = self.size {
+            self.top_left + size * 0.5
+        } else {
+            self.top_left
+        }
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        self.size.map(|s| {
+            let (min_x, max_x) = if s.x >= 0.0 {
+                (self.top_left.x, self.top_left.x + s.x)
+            } else {
+                (self.top_left.x + s.x, self.top_left.x)
+            };
+            let (min_y, max_y) = if s.y >= 0.0 {
+                (self.top_left.y, self.top_left.y + s.y)
+            } else {
+                (self.top_left.y + s.y, self.top_left.y)
+            };
+            (Vec2D::new(min_x, min_y), Vec2D::new(max_x, max_y))
+        })
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        if let Some((min, max)) = self.bounds() {
+            point.x >= min.x - tolerance
+                && point.x <= max.x + tolerance
+                && point.y >= min.y - tolerance
+                && point.y <= max.y + tolerance
+        } else {
+            false
+        }
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.top_left += delta;
+        self.origin += delta;
+        self.cached_image.borrow_mut().take();
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        if let Some(size) = self.size {
+            let old_center = self.center();
+            let new_size = Vec2D::new(
+                (size.x * factor.x).abs().max(10.0),
+                (size.y * factor.y).abs().max(10.0),
+            );
+            self.size = Some(new_size);
+            self.top_left = old_center - new_size * 0.5;
+            self.cached_image.borrow_mut().take();
+        }
+    }
 }
 
 #[derive(Default)]

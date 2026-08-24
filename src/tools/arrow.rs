@@ -275,4 +275,60 @@ impl Drawable for Arrow {
         canvas.restore();
         Ok(())
     }
+
+    fn is_transformable(&self) -> bool {
+        self.end.is_some()
+    }
+
+    fn center(&self) -> Vec2D {
+        if let Some(end) = self.end {
+            (self.start + end) * 0.5
+        } else {
+            self.start
+        }
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        self.end.map(|end| {
+            (
+                Vec2D::new(self.start.x.min(end.x), self.start.y.min(end.y)),
+                Vec2D::new(self.start.x.max(end.x), self.start.y.max(end.y)),
+            )
+        })
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        if let Some(end) = self.end {
+            let tol = tolerance + self.style.size.to_arrow_tail_width(self.style.annotation_size_factor).max(10.0);
+            point.distance_to_segment(self.start, end) <= tol
+        } else {
+            false
+        }
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.start += delta;
+        if let Some(end) = &mut self.end {
+            *end += delta;
+        }
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        if let Some(end) = self.end {
+            let center = self.center();
+            let avg_factor = (factor.x + factor.y) * 0.5;
+            let d = end - self.start;
+            let new_d = d * avg_factor;
+            self.start = center - new_d * 0.5;
+            self.end = Some(center + new_d * 0.5);
+        }
+    }
+
+    fn rotate(&mut self, delta_radians: f32) {
+        if let Some(end) = self.end {
+            let center = self.center();
+            self.start = self.start.rotate_around(center, delta_radians);
+            self.end = Some(end.rotate_around(center, delta_radians));
+        }
+    }
 }

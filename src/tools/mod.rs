@@ -160,6 +160,26 @@ pub trait Drawable: DrawableClone + Debug {
     -> Result<()>;
     fn handle_undo(&mut self) {}
     fn handle_redo(&mut self) {}
+
+    fn is_transformable(&self) -> bool {
+        false
+    }
+    fn center(&self) -> Vec2D {
+        Vec2D::zero()
+    }
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        None
+    }
+    fn rotation(&self) -> f32 {
+        0.0
+    }
+    fn hit_test(&self, _point: Vec2D, _tolerance: f32) -> bool {
+        false
+    }
+    fn translate(&mut self, _delta: Vec2D) {}
+    fn scale(&mut self, _factor: Vec2D, _center: Vec2D) {}
+    fn rotate(&mut self, _delta_radians: f32) {}
+    fn set_rotation(&mut self, _radians: f32) {}
 }
 
 #[derive(Debug)]

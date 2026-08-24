@@ -460,6 +460,39 @@ impl Drawable for Text {
 
         Ok(())
     }
+
+    fn is_transformable(&self) -> bool {
+        !self.editing
+    }
+
+    fn center(&self) -> Vec2D {
+        self.pos + Vec2D::new(50.0, 20.0) * self.style.annotation_size_factor
+    }
+
+    fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
+        let size = Vec2D::new(120.0, 40.0) * self.style.annotation_size_factor;
+        Some((self.pos, self.pos + size))
+    }
+
+    fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        if let Some((min, max)) = self.bounds() {
+            point.x >= min.x - tolerance
+                && point.x <= max.x + tolerance
+                && point.y >= min.y - tolerance
+                && point.y <= max.y + tolerance
+        } else {
+            false
+        }
+    }
+
+    fn translate(&mut self, delta: Vec2D) {
+        self.pos += delta;
+    }
+
+    fn scale(&mut self, factor: Vec2D, _center: Vec2D) {
+        let avg = (factor.x + factor.y) * 0.5;
+        self.style.annotation_size_factor = (self.style.annotation_size_factor * avg).clamp(0.2, 5.0);
+    }
 }
 
 impl Text {

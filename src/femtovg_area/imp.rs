@@ -41,6 +41,21 @@ pub struct FemtoVGArea {
     sender: RefCell<Option<Sender<SketchBoardInput>>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SelectionHandle {
+    Body,
+    Rotate,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    TopMiddle,
+    BottomMiddle,
+    LeftMiddle,
+    RightMiddle,
+}
+
+
 pub struct FemtoVgAreaMut {
     background_image: Pixbuf,
     background_image_id: Option<femtovg::ImageId>,
@@ -59,6 +74,7 @@ pub struct FemtoVgAreaMut {
     drag_offset: Vec2D,
     is_drag: bool,
     is_reset: bool,
+    pub selected_index: Option<usize>,
 }
 
 enum HistoryEntry {
@@ -187,6 +203,7 @@ impl FemtoVGArea {
             last_scale: initial_scale,
             is_drag: false,
             is_reset: false,
+            selected_index: None,
         });
         self.sender.borrow_mut().replace(sender);
     }
@@ -528,6 +545,14 @@ impl FemtoVgAreaMut {
         if render_crop && let Some(c) = self.crop_tool.borrow().get_crop() {
             c.draw(canvas, font, bounds)?;
         }
+        // render selection overlay if an object is selected
+        if let Some(idx) = self.selected_index {
+            if let Some(d) = self.drawables.get(idx) {
+                if d.is_transformable() {
+                    Self::draw_selection_overlay(canvas, d.as_ref(), self.scale_factor)?;
+                }
+            }
+        }
 
         canvas.flush();
         Ok(())
@@ -820,5 +845,194 @@ impl FemtoVgAreaMut {
 
     pub fn set_is_drag(&mut self, is_drag: bool) {
         self.is_drag = is_drag;
+    }
+
+    fn draw_selection_overlay(
+        canvas: &mut femtovg::Canvas<femtovg::renderer::OpenGl>,
+        drawable: &dyn Drawable,
+        _scale_factor: f32,
+    ) -> Result<()> {
+        let (min, max) = match drawable.bounds() {
+            Some(b) => b,
+            None => return Ok(()),
+        };
+
+        let center = drawable.center();
+        let rot = drawable.rotation();
+
+        canvas.save();
+        if rot.abs() > 0.0001 {
+            canvas.translate(center.x, center.y);
+            canvas.rotate(rot);
+            canvas.translate(-center.x, -center.y);
+        }
+
+        let stroke_color = femtovg::Color::rgb(53, 132, 228);
+        let handle_fill = femtovg::Color::white();
+
+        let border_paint = Paint::color(stroke_color).with_line_width(1.5);
+        let handle_stroke = Paint::color(stroke_color).with_line_width(1.5);
+        let handle_fill_paint = Paint::color(handle_fill);
+
+        let width = max.x - min.x;
+        let height = max.y - min.y;
+
+        // Bounding box
+        let mut box_path = Path::new();
+        box_path.rect(min.x, min.y, width, height);
+        canvas.stroke_path(&box_path, &border_paint);
+
+        // Rotation handle
+        let top_mid = Vec2D::new((min.x + max.x) * 0.5, min.y);
+        let rot_pos = Vec2D::new(top_mid.x, top_mid.y - 22.0);
+        let mut stem = Path::new();
+        stem.move_to(top_mid.x, top_mid.y);
+        stem.line_to(rot_pos.x, rot_pos.y);
+        canvas.stroke_path(&stem, &border_paint);
+
+        let mut rot_circle = Path::new();
+        rot_circle.circle(rot_pos.x, rot_pos.y, 5.0);
+        canvas.fill_path(&rot_circle, &handle_fill_paint);
+        canvas.stroke_path(&rot_circle, &handle_stroke);
+
+        // Corner & Edge Handles (8 handles)
+        let hs = 7.0;
+        let handle_points = [
+            Vec2D::new(min.x, min.y),
+            Vec2D::new(max.x, min.y),
+            Vec2D::new(max.x, max.y),
+            Vec2D::new(min.x, max.y),
+            top_mid,
+            Vec2D::new((min.x + max.x) * 0.5, max.y),
+            Vec2D::new(min.x, (min.y + max.y) * 0.5),
+            Vec2D::new(max.x, (min.y + max.y) * 0.5),
+        ];
+
+        for p in handle_points {
+            let mut hp = Path::new();
+            hp.rect(p.x - hs * 0.5, p.y - hs * 0.5, hs, hs);
+            canvas.fill_path(&hp, &handle_fill_paint);
+            canvas.stroke_path(&hp, &handle_stroke);
+        }
+
+        canvas.restore();
+        Ok(())
+    }
+
+    pub fn select_at(&mut self, point: Vec2D, tolerance: f32) -> Option<usize> {
+        for (i, d) in self.drawables.iter().enumerate().rev() {
+            if d.is_transformable() && d.hit_test(point, tolerance) {
+                self.selected_index = Some(i);
+                return Some(i);
+            }
+        }
+        self.selected_index = None;
+        None
+    }
+
+    pub fn hit_test_handle(&self, point: Vec2D) -> Option<SelectionHandle> {
+        let idx = self.selected_index?;
+        let d = self.drawables.get(idx)?;
+        if !d.is_transformable() {
+            return None;
+        }
+
+        let c = d.center();
+        let rot = d.rotation();
+        let unrot = point.rotate_around(c, -rot);
+        let (min, max) = d.bounds()?;
+
+        let handle_tol = 12.0;
+
+        // 1. Rotation handle
+        let top_mid = Vec2D::new((min.x + max.x) * 0.5, min.y);
+        let rot_pos = Vec2D::new(top_mid.x, top_mid.y - 22.0);
+        if unrot.distance_to(&rot_pos) <= handle_tol {
+            return Some(SelectionHandle::Rotate);
+        }
+
+        // 2. Corner handles
+        if unrot.distance_to(&Vec2D::new(min.x, min.y)) <= handle_tol {
+            return Some(SelectionHandle::TopLeft);
+        }
+        if unrot.distance_to(&Vec2D::new(max.x, min.y)) <= handle_tol {
+            return Some(SelectionHandle::TopRight);
+        }
+        if unrot.distance_to(&Vec2D::new(min.x, max.y)) <= handle_tol {
+            return Some(SelectionHandle::BottomLeft);
+        }
+        if unrot.distance_to(&Vec2D::new(max.x, max.y)) <= handle_tol {
+            return Some(SelectionHandle::BottomRight);
+        }
+
+        // 3. Edge handles
+        if unrot.distance_to(&top_mid) <= handle_tol {
+            return Some(SelectionHandle::TopMiddle);
+        }
+        if unrot.distance_to(&Vec2D::new((min.x + max.x) * 0.5, max.y)) <= handle_tol {
+            return Some(SelectionHandle::BottomMiddle);
+        }
+        if unrot.distance_to(&Vec2D::new(min.x, (min.y + max.y) * 0.5)) <= handle_tol {
+            return Some(SelectionHandle::LeftMiddle);
+        }
+        if unrot.distance_to(&Vec2D::new(max.x, (min.y + max.y) * 0.5)) <= handle_tol {
+            return Some(SelectionHandle::RightMiddle);
+        }
+
+        // 4. Body
+        if d.hit_test(point, 5.0) {
+            return Some(SelectionHandle::Body);
+        }
+
+        None
+    }
+
+    pub fn delete_selected(&mut self) -> bool {
+        if let Some(idx) = self.selected_index.take() {
+            if idx < self.drawables.len() {
+                let d = self.drawables.remove(idx);
+                self.undo_stack.push(HistoryEntry::Drawable(d));
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn translate_selected(&mut self, delta: Vec2D) {
+        if let Some(idx) = self.selected_index {
+            if let Some(d) = self.drawables.get_mut(idx) {
+                d.translate(delta);
+            }
+        }
+    }
+
+    pub fn scale_selected(&mut self, factor: Vec2D, center: Vec2D) {
+        if let Some(idx) = self.selected_index {
+            if let Some(d) = self.drawables.get_mut(idx) {
+                d.scale(factor, center);
+            }
+        }
+    }
+
+    pub fn rotate_selected(&mut self, delta_radians: f32) {
+        if let Some(idx) = self.selected_index {
+            if let Some(d) = self.drawables.get_mut(idx) {
+                d.rotate(delta_radians);
+            }
+        }
+    }
+
+    pub fn set_rotation_selected(&mut self, radians: f32) {
+        if let Some(idx) = self.selected_index {
+            if let Some(d) = self.drawables.get_mut(idx) {
+                d.set_rotation(radians);
+            }
+        }
+    }
+
+    pub fn selected_center_and_rotation(&self) -> Option<(Vec2D, f32)> {
+        let idx = self.selected_index?;
+        let d = self.drawables.get(idx)?;
+        Some((d.center(), d.rotation()))
     }
 }
