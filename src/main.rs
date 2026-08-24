@@ -243,12 +243,12 @@ impl Component for App {
             outer_box_clone -> gtk::Box {
                 add_css_class: "outer_box",
                 append = model.tools_toolbar.widget(),
+                append = model.style_toolbar.widget(),
                 #[local_ref]
                 overlay_clone -> gtk::Overlay {
                     add_css_class: "overlay",
                     model.sketch_board.widget(),
                 },
-                append = model.style_toolbar.widget(),
             },
 
             connect_show[sender] => move |_| {
@@ -281,6 +281,10 @@ impl Component for App {
                 self.tools_toolbar
                     .sender()
                     .emit(ToolsToolbarInput::SwitchSelectedTool(tool));
+                let show_style = !matches!(tool, Tools::Pointer | Tools::Crop);
+                self.style_toolbar
+                    .sender()
+                    .emit(StyleToolbarInput::SetVisibility(show_style));
             }
             AppInput::ColorSwitchShortcut(index) => {
                 let palette_len = APP_CONFIG.read().color_palette().palette().len() as u64;
@@ -340,8 +344,8 @@ impl Component for App {
                 } else {
                     self.overlay.remove_overlay(tools);
                     self.overlay.remove_overlay(style);
+                    self.outer_box.prepend(style);
                     self.outer_box.prepend(tools);
-                    self.outer_box.append(style);
                 }
             }
             AppInput::DimensionsUpdate(dimensions) => {
@@ -438,6 +442,12 @@ impl Component for App {
             .style_toolbar
             .sender()
             .emit(StyleToolbarInput::DimensionsChanged(image_dimensions));
+        let initial_tool = APP_CONFIG.read().initial_tool();
+        let show_style = !matches!(initial_tool, Tools::Pointer | Tools::Crop);
+        model
+            .style_toolbar
+            .sender()
+            .emit(StyleToolbarInput::SetVisibility(show_style));
 
         let widgets = view_output!();
 

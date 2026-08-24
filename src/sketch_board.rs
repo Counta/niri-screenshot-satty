@@ -822,6 +822,10 @@ impl SketchBoard {
                     .borrow_mut()
                     .handle_event(ToolEvent::Activated);
 
+                sender
+                    .output_sender()
+                    .emit(SketchBoardOutput::ToolSwitchShortcut(tool));
+
                 match activate_result {
                     ToolUpdateResult::Unmodified => deactivate_result,
                     _ => activate_result,

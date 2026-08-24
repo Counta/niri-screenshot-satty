@@ -469,10 +469,12 @@ impl Component for StyleToolbar {
         root = gtk::Box {
             set_orientation: gtk::Orientation::Horizontal,
             set_spacing: 2,
-            set_valign: Align::End,
+            set_valign: Align::Start,
             set_halign: Align::Center,
+            set_margin_top: 48,
             add_css_class: "toolbar",
-            add_css_class: "toolbar-bottom",
+            add_css_class: "toolbar-top",
+            add_css_class: "style-toolbar",
 
             #[watch]
             set_visible: model.visible,
@@ -730,7 +732,7 @@ impl Component for StyleToolbar {
             size_scale: gtk::Scale::new(gtk::Orientation::Horizontal, None::<&gtk::Adjustment>),
             fill_enabled: APP_CONFIG.read().default_fill_shapes(),
             round_caps_enabled: APP_CONFIG.read().default_round_caps(),
-            visible: !APP_CONFIG.read().default_hide_toolbars(),
+            visible: false,
             output_dimensions: String::new(),
             editing: false,
         };

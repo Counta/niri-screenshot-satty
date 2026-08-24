@@ -29,6 +29,10 @@
 
 .overlay .toolbar-bottom { border-radius: 6px 6px 0px 0px; }
 .overlay .toolbar-top { border-radius: 0px 0px 6px 6px; }
+.overlay .style-toolbar {
+    border-radius: 6px;
+    margin-top: 48px;
+}
 
 button.editing {
     color: @accent_color;
