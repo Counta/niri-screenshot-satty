@@ -697,7 +697,6 @@ impl FemtoVgAreaMut {
     ) {
         let image_width = self.background_image.width() as f32;
         let image_height = self.background_image.height() as f32;
-        let aspect_ratio = image_width / image_height;
 
         let canvas_width = canvas.width() as f32;
         let canvas_height = canvas.height() as f32;
@@ -734,8 +733,10 @@ impl FemtoVgAreaMut {
                 self.scale_factor = self.zoom_scale;
             }
         } else {
-            // 保持 1.0 (1:1 原尺寸)
-            self.scale_factor = 1.0;
+            // 在剩余的空间内尽可能放大截图（保持长宽比最大化填满可用空间）
+            let scale_x = canvas_width / image_width;
+            let scale_y = canvas_height / image_height;
+            self.scale_factor = scale_x.min(scale_y);
         }
 
         // final offset
