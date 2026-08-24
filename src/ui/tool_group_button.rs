@@ -1,3 +1,4 @@
+use crate::configuration::APP_CONFIG;
 use crate::tools::{GroupableTool, Tools};
 use crate::ui::toolbars::ToolsAction;
 use relm4::actions::ActionablePlus;
@@ -21,6 +22,8 @@ pub struct ToolGroupButton {
     current: usize,
     editing: bool,
     is_active: bool,
+    fill_enabled: bool,
+    round_caps_enabled: bool,
     popover: Popover,
 }
 
@@ -29,6 +32,8 @@ pub enum ToolGroupButtonInput {
     OpenPopover,
     SelectedToolChanged(Tools),
     SetEditing(bool),
+    SetFill(bool),
+    SetRoundCaps(bool),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -41,7 +46,31 @@ impl ToolGroupButton {
         if self.current < self.group.len()
             && let g = &self.group[self.current]
         {
-            widgets.button.set_icon_name(&g.icon_name);
+            let icon_name = match g.tool {
+                Tools::Rectangle => {
+                    if self.fill_enabled {
+                        "square-filled"
+                    } else {
+                        "checkbox-unchecked-regular"
+                    }
+                }
+                Tools::Ellipse => {
+                    if self.fill_enabled {
+                        "circle-filled"
+                    } else {
+                        "circle-regular"
+                    }
+                }
+                Tools::Arrow => {
+                    if self.fill_enabled {
+                        "arrow-up-right-filled"
+                    } else {
+                        "arrow-up-right-regular"
+                    }
+                }
+                _ => &g.icon_name,
+            };
+            widgets.button.set_icon_name(icon_name);
             if let Some(tt) = &g.tooltip {
                 let tooltip = if self.has_extra() {
                     format!("{}\n\n{}", tt, "right-click for more tools")
@@ -91,6 +120,8 @@ impl FactoryComponent for ToolGroupButton {
             current: pos,
             editing: false,
             is_active,
+            fill_enabled: APP_CONFIG.read().default_fill_shapes(),
+            round_caps_enabled: APP_CONFIG.read().default_round_caps(),
             popover: relm4::gtk::Popover::new(),
         }
     }
@@ -193,13 +224,17 @@ impl FactoryComponent for ToolGroupButton {
                     self.editing = editing;
                 }
             }
+            ToolGroupButtonInput::SetFill(fill) => {
+                self.fill_enabled = fill;
+            }
+            ToolGroupButtonInput::SetRoundCaps(round_caps) => {
+                self.round_caps_enabled = round_caps;
+            }
         }
     }
 
     fn update_view(&self, widgets: &mut Self::Widgets, _sender: FactorySender<Self>) {
-        if self.has_extra() {
-            self.update_active_tool(widgets);
-        }
+        self.update_active_tool(widgets);
         self.update_editing(widgets);
     }
 }

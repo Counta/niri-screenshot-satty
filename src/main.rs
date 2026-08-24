@@ -302,11 +302,17 @@ impl Component for App {
                 self.style_toolbar
                     .sender()
                     .emit(StyleToolbarInput::SetFill(fill_enabled));
+                self.tools_toolbar
+                    .sender()
+                    .emit(ui::toolbars::ToolsToolbarInput::SetFill(fill_enabled));
             }
             AppInput::SetRoundCaps(round_caps_enabled) => {
                 self.style_toolbar
                     .sender()
                     .emit(StyleToolbarInput::SetRoundCaps(round_caps_enabled));
+                self.tools_toolbar
+                    .sender()
+                    .emit(ui::toolbars::ToolsToolbarInput::SetRoundCaps(round_caps_enabled));
             }
             AppInput::SetSize(size) => {
                 self.style_toolbar

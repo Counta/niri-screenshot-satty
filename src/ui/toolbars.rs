@@ -73,6 +73,8 @@ pub enum ToolsToolbarInput {
     SwitchSelectedTool(Tools),
     SetToolEditing(bool),
     ToolRightClicked(Tools),
+    SetFill(bool),
+    SetRoundCaps(bool),
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -239,6 +241,14 @@ impl SimpleComponent for ToolsToolbar {
                     }
                     _ => {}
                 }
+            }
+            ToolsToolbarInput::SetFill(fill) => {
+                self.tool_buttons
+                    .broadcast(ToolGroupButtonInput::SetFill(fill));
+            }
+            ToolsToolbarInput::SetRoundCaps(round_caps) => {
+                self.tool_buttons
+                    .broadcast(ToolGroupButtonInput::SetRoundCaps(round_caps));
             }
         }
     }
