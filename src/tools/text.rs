@@ -103,6 +103,7 @@ pub struct Text {
     draw_rect: RefCell<bool>,
     effect: TextEffect,
     font_ids: Vec<FontId>,
+    pub rotation: f32,
 }
 
 struct DisplayContent<'a> {
@@ -147,6 +148,7 @@ impl Text {
             draw_rect: RefCell::new(true),
             effect: TextEffect::default(),
             font_ids: femtovg_area::font_stack().to_vec(),
+            rotation: 0.0,
         }
     }
 
@@ -234,6 +236,14 @@ impl Drawable for Text {
         let base_text = gtext.as_str();
         let display = self.display_text(base_text);
         let text = display.text.as_ref();
+        canvas.save();
+        if self.rotation.abs() > 0.0001 {
+            let center = self.center();
+            canvas.translate(center.x, center.y);
+            canvas.rotate(self.rotation);
+            canvas.translate(-center.x, -center.y);
+        }
+
 
         let mut base_paint: Paint = self.style.into();
         base_paint.set_font(&[font]);
@@ -457,7 +467,7 @@ impl Drawable for Text {
                 *cursor_visible,
             );
         }
-
+        canvas.restore();
         Ok(())
     }
 
@@ -466,20 +476,46 @@ impl Drawable for Text {
     }
 
     fn center(&self) -> Vec2D {
-        self.pos + Vec2D::new(50.0, 20.0) * self.style.annotation_size_factor
+        if let Some((min, max)) = self.bounds() {
+            (min + max) * 0.5
+        } else {
+            self.pos
+        }
     }
 
     fn bounds(&self) -> Option<(Vec2D, Vec2D)> {
-        let size = Vec2D::new(120.0, 40.0) * self.style.annotation_size_factor;
-        Some((self.pos, self.pos + size))
+        let font_size = self.style.size.to_text_size(self.style.annotation_size_factor) as f32;
+        let text = self.get_text();
+        let max_line_chars = text.lines().map(|l| l.chars().count()).max().unwrap_or(1).max(1) as f32;
+        let approx_width = (max_line_chars * font_size * 0.65).max(30.0);
+        let line_count = text.lines().count().max(1) as f32;
+        let total_height = (font_size * 1.3 * line_count).max(20.0);
+
+        let min = Vec2D::new(self.pos.x - 4.0, self.pos.y - font_size * 0.95);
+        let max = Vec2D::new(self.pos.x + approx_width + 4.0, min.y + total_height);
+        Some((min, max))
+    }
+
+    fn rotation(&self) -> f32 {
+        self.rotation
+    }
+
+    fn set_rotation(&mut self, radians: f32) {
+        self.rotation = radians;
+    }
+
+    fn rotate(&mut self, delta_radians: f32) {
+        self.rotation += delta_radians;
     }
 
     fn hit_test(&self, point: Vec2D, tolerance: f32) -> bool {
+        let center = self.center();
+        let unrot = point.rotate_around(center, -self.rotation);
         if let Some((min, max)) = self.bounds() {
-            point.x >= min.x - tolerance
-                && point.x <= max.x + tolerance
-                && point.y >= min.y - tolerance
-                && point.y <= max.y + tolerance
+            unrot.x >= min.x - tolerance
+                && unrot.x <= max.x + tolerance
+                && unrot.y >= min.y - tolerance
+                && unrot.y <= max.y + tolerance
         } else {
             false
         }
