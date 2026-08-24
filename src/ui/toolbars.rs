@@ -471,7 +471,6 @@ impl Component for StyleToolbar {
             set_spacing: 2,
             set_valign: Align::Start,
             set_halign: Align::Center,
-            set_margin_top: 48,
             add_css_class: "toolbar",
             add_css_class: "toolbar-top",
             add_css_class: "style-toolbar",

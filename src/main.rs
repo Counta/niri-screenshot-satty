@@ -69,6 +69,7 @@ struct App {
     sketch_board: Controller<SketchBoard>,
     tools_toolbar: Controller<ToolsToolbar>,
     style_toolbar: Controller<StyleToolbar>,
+    top_box: gtk::Box,
     outer_box: gtk::Box,
     overlay: gtk::Overlay,
 }
@@ -242,8 +243,8 @@ impl Component for App {
             #[local_ref]
             outer_box_clone -> gtk::Box {
                 add_css_class: "outer_box",
-                append = model.tools_toolbar.widget(),
-                append = model.style_toolbar.widget(),
+                #[local_ref]
+                top_box_clone -> gtk::Box {},
                 #[local_ref]
                 overlay_clone -> gtk::Overlay {
                     add_css_class: "overlay",
@@ -334,18 +335,13 @@ impl Component for App {
                     .emit(SketchBoardInput::ScaleFactorChanged);
             }
             AppInput::FullscreenChanged(fullscreen) => {
-                let tools = self.tools_toolbar.widget();
-                let style = self.style_toolbar.widget();
+                let top_box = &self.top_box;
                 if fullscreen {
-                    self.outer_box.remove(tools);
-                    self.outer_box.remove(style);
-                    self.overlay.add_overlay(tools);
-                    self.overlay.add_overlay(style);
+                    self.outer_box.remove(top_box);
+                    self.overlay.add_overlay(top_box);
                 } else {
-                    self.overlay.remove_overlay(tools);
-                    self.overlay.remove_overlay(style);
-                    self.outer_box.prepend(style);
-                    self.outer_box.prepend(tools);
+                    self.overlay.remove_overlay(top_box);
+                    self.outer_box.prepend(top_box);
                 }
             }
             AppInput::DimensionsUpdate(dimensions) => {
@@ -422,6 +418,13 @@ impl Component for App {
             .launch(())
             .forward(sketch_board.sender(), SketchBoardInput::ToolbarEvent);
 
+        let top_box = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        top_box.set_valign(gtk::Align::Start);
+        top_box.set_halign(gtk::Align::Center);
+        top_box.append(tools_toolbar.widget());
+        top_box.append(style_toolbar.widget());
+        let top_box_clone = top_box.clone();
+
         let outer_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let outer_box_clone = outer_box.clone();
         let overlay = gtk::Overlay::new();
@@ -432,6 +435,7 @@ impl Component for App {
             sketch_board,
             tools_toolbar,
             style_toolbar,
+            top_box,
             image_dimensions,
             outer_box,
             overlay,
