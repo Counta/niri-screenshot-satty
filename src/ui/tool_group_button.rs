@@ -31,6 +31,11 @@ pub enum ToolGroupButtonInput {
     SetEditing(bool),
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum ToolGroupButtonOutput {
+    RightClicked(Tools),
+}
+
 impl ToolGroupButton {
     pub fn update_active_tool(&self, widgets: &ToolGroupWidgets) {
         if self.current < self.group.len()
@@ -65,7 +70,7 @@ impl ToolGroupButton {
 impl FactoryComponent for ToolGroupButton {
     type Init = ToolGroupInit;
     type Input = ToolGroupButtonInput;
-    type Output = ();
+    type Output = ToolGroupButtonOutput;
     type CommandOutput = ();
     type Root = relm4::gtk::Overlay;
     type Widgets = ToolGroupWidgets;
@@ -151,6 +156,14 @@ impl FactoryComponent for ToolGroupButton {
             self.popover.set_child(Some(&rows));
             self.popover.set_position(relm4::gtk::PositionType::Bottom);
             self.popover.set_parent(&root);
+        } else if let Some(first) = self.group.first() {
+            let tool = first.tool;
+            let right_click_controller = relm4::gtk::GestureClick::builder().button(3).build();
+            right_click_controller.connect_pressed(move |gesture, _, _, _| {
+                gesture.set_state(relm4::gtk::EventSequenceState::Claimed);
+                let _ = sender.output(ToolGroupButtonOutput::RightClicked(tool));
+            });
+            button.add_controller(right_click_controller);
         }
 
         let widgets = ToolGroupWidgets { button };

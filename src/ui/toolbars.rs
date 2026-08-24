@@ -8,7 +8,9 @@ use crate::{
 };
 
 use crate::tools::GroupableTool;
-use crate::ui::tool_group_button::{ToolGroupButton, ToolGroupButtonInput, ToolGroupInit};
+use crate::ui::tool_group_button::{
+    ToolGroupButton, ToolGroupButtonInput, ToolGroupButtonOutput, ToolGroupInit,
+};
 use relm4::gtk::{
     gdk::Key,
     gdk_pixbuf::{
@@ -70,6 +72,7 @@ pub enum ToolsToolbarInput {
     ToggleVisibility,
     SwitchSelectedTool(Tools),
     SetToolEditing(bool),
+    ToolRightClicked(Tools),
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -202,7 +205,7 @@ impl SimpleComponent for ToolsToolbar {
         },
     }
 
-    fn update(&mut self, message: Self::Input, _sender: ComponentSender<Self>) {
+    fn update(&mut self, message: Self::Input, sender: ComponentSender<Self>) {
         match message {
             ToolsToolbarInput::SetVisibility(visible) => self.visible = visible,
             ToolsToolbarInput::ToggleVisibility => {
@@ -217,6 +220,25 @@ impl SimpleComponent for ToolsToolbar {
             ToolsToolbarInput::SetToolEditing(editing) => {
                 self.tool_buttons
                     .broadcast(ToolGroupButtonInput::SetEditing(editing));
+            }
+            ToolsToolbarInput::ToolRightClicked(tool) => {
+                self.tool_action.change_state(&tool.to_variant());
+                self.tool_buttons
+                    .broadcast(ToolGroupButtonInput::SelectedToolChanged(tool));
+                sender.output_sender().emit(ToolbarEvent::ToolSelected(tool));
+
+                match tool {
+                    Tools::Rectangle | Tools::Ellipse => {
+                        sender.output_sender().emit(ToolbarEvent::ToggleFill);
+                    }
+                    Tools::Line => {
+                        sender.output_sender().emit(ToolbarEvent::ToggleRoundCaps);
+                    }
+                    Tools::Arrow => {
+                        sender.output_sender().emit(ToolbarEvent::ToggleFill);
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -304,17 +326,32 @@ impl SimpleComponent for ToolsToolbar {
 
         // Set initial active button correctly
         let initial_tool = APP_CONFIG.read().initial_tool();
+        let sender_for_buttons = sender.clone();
         let mut tool_buttons = FactoryVecDeque::<ToolGroupButton>::builder()
             .launch(relm4::gtk::Box::default())
-            .detach();
+            .forward(sender_for_buttons.input_sender(), |output| match output {
+                ToolGroupButtonOutput::RightClicked(tool) => {
+                    ToolsToolbarInput::ToolRightClicked(tool)
+                }
+            });
 
         let mut guard = tool_buttons.guard();
         for mut tg in tools {
             for g in &mut tg {
-                g.tooltip = Some(get_hint(
+                let hint = get_hint(
                     &shortcut_registry,
                     ShortcutCommand::SelectTool(g.tool),
-                ));
+                );
+                let extra = match g.tool {
+                    Tools::Rectangle | Tools::Ellipse => Some("Right-click: Toggle Fill"),
+                    Tools::Line => Some("Right-click: Toggle Round/Square Caps"),
+                    Tools::Arrow => Some("Right-click: Toggle Fill"),
+                    _ => None,
+                };
+                g.tooltip = Some(match extra {
+                    Some(ex) => format!("{hint}\n\n{ex}"),
+                    None => hint,
+                });
             }
             let init = ToolGroupInit {
                 group: tg,
