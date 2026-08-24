@@ -22,10 +22,12 @@ pub struct Crop {
 
 #[derive(Default)]
 pub struct CropTool {
-    crop: Option<Crop>,
+    pub crop: Option<Crop>,
     action: Option<CropToolAction>,
     input_enabled: bool,
     sender: Option<Sender<SketchBoardInput>>,
+    pub preset_rects: Vec<(Vec2D, Vec2D)>,
+    is_dragging_now: bool, // 标记当前是否正在进行拖拽框选
 }
 
 impl Crop {
@@ -163,7 +165,6 @@ enum CropHandle {
 enum CropToolAction {
     NewCrop,
     DragHandle(DragHandleState),
-    Move(MoveState),
 }
 
 struct DragHandleState {
@@ -287,7 +288,7 @@ impl CropTool {
         let mut activate = false;
         match &self.crop {
             None => {
-                // No crop exists, create a new one
+                // 没有选区：创建新选区
                 self.crop = Some(Crop::new(pos));
                 self.action = Some(CropToolAction::NewCrop);
             }
@@ -295,26 +296,16 @@ impl CropTool {
                 if !c.active {
                     activate = true;
                 }
+                // 只有点击在边缘 8 个手柄（Handle）上时才允许调整边界；
+                // 点击在选区内部或外部任意位置拖拽：直接重新开始裁剪选区！
                 if let Some(handle) = c.test_handle_hit(pos, CropTool::HANDLE_MARGIN_IN_2) {
-                    // Crop exists and we are near a handle, drag it
-                    self.action = Some(CropToolAction::DragHandle(DragHandleState {
-                        handle,
-                        top_left_start: c.pos,
-                        bottom_right_start: c.pos + c.size,
-                    }));
-                } else if self.test_inside_crop(pos, 0.0) {
-                    // Crop exists and we are inside it, move it
-                    self.action = Some(CropToolAction::Move(MoveState { start: c.pos }));
-                } else if self.test_inside_crop(pos, CropTool::HANDLE_MARGIN_OUT) {
-                    // Crop exists and we are near the edge, drag from the closest handle
-                    let (handle, _) = c.get_closest_handle(pos);
                     self.action = Some(CropToolAction::DragHandle(DragHandleState {
                         handle,
                         top_left_start: c.pos,
                         bottom_right_start: c.pos + c.size,
                     }));
                 } else {
-                    // Crop exists, but we far outside from it, create a new one
+                    // 重新开始裁剪
                     self.crop = Some(Crop::new(pos));
                     self.action = Some(CropToolAction::NewCrop);
                 }
@@ -348,10 +339,6 @@ impl CropTool {
                 self.emit_crop_dimensions_update();
                 ToolUpdateResult::Redraw
             }
-            CropToolAction::Move(state) => {
-                crop.pos = state.start + direction;
-                ToolUpdateResult::Redraw
-            }
         }
     }
 
@@ -365,8 +352,6 @@ impl CropTool {
         };
 
         match action {
-            // crop never returns "commit" because nothing gets
-            // committed to the drawables stack
             CropToolAction::NewCrop => {
                 crop.size = direction;
                 self.action = None;
@@ -375,12 +360,6 @@ impl CropTool {
             }
             CropToolAction::DragHandle(state) => {
                 Self::apply_drag_handle_transformation(crop, state, direction);
-                self.action = None;
-                self.emit_crop_dimensions_update();
-                ToolUpdateResult::Redraw
-            }
-            CropToolAction::Move(state) => {
-                crop.pos = state.start + direction;
                 self.action = None;
                 self.emit_crop_dimensions_update();
                 ToolUpdateResult::Redraw
@@ -411,8 +390,46 @@ impl Tool for CropTool {
     }
 
     fn handle_key_event(&mut self, event: KeyEventMsg) -> ToolUpdateResult {
+        let step = if event.modifier.intersects(ModifierType::SHIFT_MASK) {
+            10.0
+        } else {
+            1.0
+        };
+
         match event.key {
-            //FIXME: use if let guards as soon as they're stabilized (1.95)
+            // 方向键微调/移动选区位置
+            Key::Left if self.crop.is_some() => {
+                if let Some(c) = &mut self.crop {
+                    c.pos.x -= step;
+                    self.emit_crop_dimensions_update();
+                    return ToolUpdateResult::Redraw;
+                }
+                ToolUpdateResult::Unmodified
+            }
+            Key::Right if self.crop.is_some() => {
+                if let Some(c) = &mut self.crop {
+                    c.pos.x += step;
+                    self.emit_crop_dimensions_update();
+                    return ToolUpdateResult::Redraw;
+                }
+                ToolUpdateResult::Unmodified
+            }
+            Key::Up if self.crop.is_some() => {
+                if let Some(c) = &mut self.crop {
+                    c.pos.y -= step;
+                    self.emit_crop_dimensions_update();
+                    return ToolUpdateResult::Redraw;
+                }
+                ToolUpdateResult::Unmodified
+            }
+            Key::Down if self.crop.is_some() => {
+                if let Some(c) = &mut self.crop {
+                    c.pos.y += step;
+                    self.emit_crop_dimensions_update();
+                    return ToolUpdateResult::Redraw;
+                }
+                ToolUpdateResult::Unmodified
+            }
             Key::Escape if self.crop.is_some() => {
                 if self.crop.as_mut().unwrap().active {
                     self.handle_dismissed()
@@ -420,7 +437,6 @@ impl Tool for CropTool {
                     ToolUpdateResult::Unmodified
                 }
             }
-            //FIXME: use if let guards as soon as they're stabilized (1.95)
             Key::Return if self.crop.is_some() => {
                 if self.crop.as_mut().unwrap().active {
                     self.handle_deactivated()
@@ -435,6 +451,29 @@ impl Tool for CropTool {
     fn handle_mouse_event(&mut self, event: MouseEventMsg) -> ToolUpdateResult {
         let ctrl_pressed = event.modifier.intersects(ModifierType::CONTROL_MASK);
         match event.type_ {
+            // 只有单击释放（Release）时，并且没有处于拉框拖拽状态，才检查窗口吸附
+            MouseEventType::Release if event.button == MouseButton::Primary && !ctrl_pressed => {
+                let pos = event.pos;
+                // 如果当前选区大小几乎为 0（即纯单击），则吸附命中窗口
+                let is_pure_click = match &self.crop {
+                    Some(c) => c.size.norm2() < 36.0,
+                    None => true,
+                };
+                if is_pure_click {
+                    if let Some(&(w_pos, w_size)) = self.preset_rects.iter().find(|&&(wp, ws)| {
+                        pos.x >= wp.x && pos.x <= wp.x + ws.x && pos.y >= wp.y && pos.y <= wp.y + ws.y
+                    }) {
+                        let mut c = Crop::new(w_pos);
+                        c.size = w_size;
+                        c.active = true;
+                        self.crop = Some(c);
+                        self.action = None;
+                        self.emit_crop_dimensions_update();
+                        return ToolUpdateResult::Redraw;
+                    }
+                }
+                ToolUpdateResult::Unmodified
+            }
             MouseEventType::Click if event.button == MouseButton::Primary && ctrl_pressed => {
                 self.handle_deactivated()
             }

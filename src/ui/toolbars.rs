@@ -473,24 +473,6 @@ impl Component for StyleToolbar {
                 connect_clicked => StyleToolbarInput::ShowColorDialog,
             },
             gtk::Separator {},
-            #[name(size_small_button)]
-            gtk::ToggleButton {
-                set_focusable: false,
-                set_hexpand: false,
-
-                set_label: "S",
-                set_tooltip: "Small size",
-                ActionablePlus::set_action::<SizeAction>: Size::Small,
-            },
-            #[name(size_medium_button)]
-            gtk::ToggleButton {
-                set_focusable: false,
-                set_hexpand: false,
-
-                set_label: "M",
-                set_tooltip: "Medium size",
-                ActionablePlus::set_action::<SizeAction>: Size::Medium,
-            },
             #[name(size_large_button)]
             gtk::ToggleButton {
                 set_focusable: false,
@@ -736,7 +718,7 @@ impl Component for StyleToolbar {
         // Size Action for selecting sizes
         let sender_tmp = sender.clone();
         let size_action: RelmAction<SizeAction> =
-            RelmAction::new_stateful_with_target_value(&Size::Medium, move |_, state, value| {
+            RelmAction::new_stateful_with_target_value(&Size::Large, move |_, state, value| {
                 *state = value;
                 sender_tmp
                     .output_sender()
@@ -770,16 +752,6 @@ impl Component for StyleToolbar {
         let widgets = view_output!();
         model.size_spin_button = widgets.size_spin_button.clone();
 
-        update_hint(
-            &shortcut_registry,
-            &widgets.size_small_button,
-            ShortcutCommand::SelectSize(Size::Small),
-        );
-        update_hint(
-            &shortcut_registry,
-            &widgets.size_medium_button,
-            ShortcutCommand::SelectSize(Size::Medium),
-        );
         update_hint(
             &shortcut_registry,
             &widgets.size_large_button,

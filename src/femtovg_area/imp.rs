@@ -734,11 +734,8 @@ impl FemtoVgAreaMut {
                 self.scale_factor = self.zoom_scale;
             }
         } else {
-            self.scale_factor = if canvas_width / aspect_ratio <= canvas_height {
-                canvas_width / aspect_ratio / image_height
-            } else {
-                canvas_height * aspect_ratio / image_width
-            };
+            // 保持 1.0 (1:1 原尺寸)
+            self.scale_factor = 1.0;
         }
 
         // final offset

@@ -239,24 +239,14 @@ impl InputEvent {
                 }
 
                 MouseEventType::Scroll => {
-                    if me.modifier.contains(ModifierType::CONTROL_MASK) {
-                        let mut factor = APP_CONFIG.read().zoom_factor();
-                        if me.is_touchpad {
-                            factor = 1.0 + (factor - 1.0) / 2.0; // decrease a bit
-                        };
-                        match me.pos.y {
-                            v if v < 0.0 => renderer.set_zoom_scale(factor),
-                            v if v > 0.0 => renderer.set_zoom_scale(1f32 / factor),
-                            _ => {}
-                        }
-                    } else {
-                        let pan_step_size = if me.is_touchpad {
-                            -2.0 // invert for natural scrolling and decrease a bit
-                        } else {
-                            APP_CONFIG.read().pan_step_size()
-                        };
-                        renderer.set_drag_offset(me.screen_pos * pan_step_size);
-                        renderer.store_last_offset();
+                    let mut factor = APP_CONFIG.read().zoom_factor();
+                    if me.is_touchpad {
+                        factor = 1.0 + (factor - 1.0) / 2.0;
+                    };
+                    match me.pos.y {
+                        v if v < 0.0 => renderer.set_zoom_scale(factor),
+                        v if v > 0.0 => renderer.set_zoom_scale(1f32 / factor),
+                        _ => {}
                     }
                     renderer.request_render(&[]);
                     None
@@ -1373,6 +1363,18 @@ impl Component for SketchBoard {
 
         let initial_ime_enabled =
             config.initial_tool() == Tools::Text && text_tool.borrow().input_enabled();
+
+        // 解析环境变量中的所有窗口几何列表 SATTY_ALL_WINDOWS
+        if let Ok(wins_str) = std::env::var("SATTY_ALL_WINDOWS") {
+            let mut rects = Vec::new();
+            for win in wins_str.split(';') {
+                let parts: Vec<f32> = win.split(',').filter_map(|s| s.parse().ok()).collect();
+                if parts.len() == 4 {
+                    rects.push((Vec2D::new(parts[0], parts[1]), Vec2D::new(parts[2], parts[3])));
+                }
+            }
+            tools.set_preset_rects(rects);
+        }
 
         let mut model = Self {
             renderer: FemtoVGArea::default(),

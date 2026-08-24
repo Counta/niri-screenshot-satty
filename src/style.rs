@@ -31,8 +31,8 @@ pub struct Color {
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Default)]
 pub enum Size {
     Small = 0,
-    #[default]
     Medium = 1,
+    #[default]
     Large = 2,
 }
 

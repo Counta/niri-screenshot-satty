@@ -305,6 +305,10 @@ impl ToolsManager {
     pub fn get_text_tool(&self) -> Rc<RefCell<TextTool>> {
         self.text_tool.clone()
     }
+
+    pub fn set_preset_rects(&self, rects: Vec<(Vec2D, Vec2D)>) {
+        self.crop_tool.borrow_mut().preset_rects = rects;
+    }
 }
 
 impl StaticVariantType for Tools {
