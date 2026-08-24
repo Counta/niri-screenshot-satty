@@ -213,19 +213,22 @@ impl InputEvent {
         }
     }
 
-    fn handle_mouse_event(&mut self, renderer: &FemtoVGArea) -> Option<ToolUpdateResult> {
+    fn handle_mouse_event(&mut self, renderer: &FemtoVGArea, is_pointer: bool) -> Option<ToolUpdateResult> {
         if let InputEvent::Mouse(me) = self {
             match me.type_ {
                 MouseEventType::Click => {
                     if me.button == MouseButton::Secondary {
                         renderer.request_render(&APP_CONFIG.read().actions_on_right_click());
-                        None
+                        Some(ToolUpdateResult::Redraw)
                     } else {
                         None
                     }
                 }
                 MouseEventType::EndDrag | MouseEventType::UpdateDrag => {
-                    if me.button == MouseButton::Middle {
+                    let is_pan = me.button == MouseButton::Middle
+                        || (is_pointer && me.button == MouseButton::Primary);
+
+                    if is_pan {
                         renderer.set_drag_offset(me.screen_pos);
                         renderer.set_is_drag(true);
 
@@ -234,8 +237,10 @@ impl InputEvent {
                             renderer.set_is_drag(false);
                         }
                         renderer.request_render(&[]);
+                        Some(ToolUpdateResult::Redraw)
+                    } else {
+                        None
                     }
-                    None
                 }
 
                 MouseEventType::Scroll => {
@@ -1264,7 +1269,8 @@ impl Component for SketchBoard {
                         ToolUpdateResult::StopPropagation
                         | ToolUpdateResult::RedrawAndStopPropagation => active_tool_result,
                         _ => {
-                            if let Some(result) = ie.handle_mouse_event(&self.renderer) {
+                            let is_pointer = self.active_tool_type() == Tools::Pointer;
+                            if let Some(result) = ie.handle_mouse_event(&self.renderer, is_pointer) {
                                 result
                             } else {
                                 active_tool_result
