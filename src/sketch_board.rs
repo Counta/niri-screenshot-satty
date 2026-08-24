@@ -35,9 +35,9 @@ const SAVE_AS_LAST_DIR_MAX_BYTES: u64 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum VectorDragMode {
-    Move { last_pos: Vec2D },
+    Move { last_offset: Vec2D },
     Rotate { start_pos: Vec2D, start_rot: f32, center: Vec2D },
-    Scale { handle: SelectionHandle, last_pos: Vec2D, center: Vec2D },
+    Scale { handle: SelectionHandle, start_pos: Vec2D, last_scale: f32, center: Vec2D },
 }
 #[derive(Debug, Clone)]
 pub enum SketchBoardInput {
@@ -787,6 +787,11 @@ impl SketchBoard {
                 ToolUpdateResult::Unmodified
             }
             ToolbarEvent::ToolSelected(tool) => {
+                if tool != Tools::Pointer {
+                    self.renderer.set_selected_index(None);
+                    self.vector_drag = None;
+                }
+
                 // deactivate old tool and save drawable, if any
                 let old_tool = self.active_tool.clone();
                 let mut deactivate_result =
@@ -1328,16 +1333,16 @@ impl Component for SketchBoard {
                                                     vector_drag_result = Some(ToolUpdateResult::Redraw);
                                                 }
                                             } else if handle == SelectionHandle::Body {
-                                                self.vector_drag = Some(VectorDragMode::Move { last_pos: pos });
+                                                self.vector_drag = Some(VectorDragMode::Move { last_offset: Vec2D::zero() });
                                                 self.renderer.request_render(&[]);
                                                 vector_drag_result = Some(ToolUpdateResult::Redraw);
                                             } else if let Some((center, _)) = self.renderer.selected_center_and_rotation() {
-                                                self.vector_drag = Some(VectorDragMode::Scale { handle, last_pos: pos, center });
+                                                self.vector_drag = Some(VectorDragMode::Scale { handle, start_pos: pos, last_scale: 1.0, center });
                                                 self.renderer.request_render(&[]);
                                                 vector_drag_result = Some(ToolUpdateResult::Redraw);
                                             }
-                                        } else if let Some(_) = self.renderer.select_at(pos, 10.0) {
-                                            self.vector_drag = Some(VectorDragMode::Move { last_pos: pos });
+                                        } else if let Some(_) = self.renderer.select_at(pos, 15.0) {
+                                            self.vector_drag = Some(VectorDragMode::Move { last_offset: Vec2D::zero() });
                                             self.renderer.request_render(&[]);
                                             vector_drag_result = Some(ToolUpdateResult::Redraw);
                                         } else {
@@ -1349,22 +1354,25 @@ impl Component for SketchBoard {
                                     MouseEventType::UpdateDrag if me.button == MouseButton::Primary => {
                                         if let Some(drag_mode) = self.vector_drag {
                                             match drag_mode {
-                                                VectorDragMode::Move { last_pos } => {
-                                                    let delta = me.pos - last_pos;
-                                                    self.renderer.translate_selected(delta);
-                                                    self.vector_drag = Some(VectorDragMode::Move { last_pos: me.pos });
+                                                VectorDragMode::Move { last_offset } => {
+                                                    let step_delta = me.pos - last_offset;
+                                                    self.renderer.translate_selected(step_delta);
+                                                    self.vector_drag = Some(VectorDragMode::Move { last_offset: me.pos });
                                                 }
                                                 VectorDragMode::Rotate { start_pos, start_rot, center } => {
-                                                    let cur_angle = (me.pos.y - center.y).atan2(me.pos.x - center.x);
+                                                    let cur_mouse_pos = start_pos + me.pos;
                                                     let start_angle = (start_pos.y - center.y).atan2(start_pos.x - center.x);
+                                                    let cur_angle = (cur_mouse_pos.y - center.y).atan2(cur_mouse_pos.x - center.x);
                                                     self.renderer.set_rotation_selected(start_rot + (cur_angle - start_angle));
                                                 }
-                                                VectorDragMode::Scale { handle, last_pos, center } => {
-                                                    let prev_dist = (last_pos - center).norm().max(5.0);
-                                                    let cur_dist = (me.pos - center).norm().max(5.0);
-                                                    let ratio = cur_dist / prev_dist;
-                                                    self.renderer.scale_selected(Vec2D::new(ratio, ratio), center);
-                                                    self.vector_drag = Some(VectorDragMode::Scale { handle, last_pos: me.pos, center });
+                                                VectorDragMode::Scale { handle, start_pos, last_scale, center } => {
+                                                    let cur_mouse_pos = start_pos + me.pos;
+                                                    let start_dist = (start_pos - center).norm().max(5.0);
+                                                    let cur_dist = (cur_mouse_pos - center).norm().max(5.0);
+                                                    let current_scale = cur_dist / start_dist;
+                                                    let step_factor = current_scale / last_scale;
+                                                    self.renderer.scale_selected(Vec2D::new(step_factor, step_factor), center);
+                                                    self.vector_drag = Some(VectorDragMode::Scale { handle, start_pos, last_scale: current_scale, center });
                                                 }
                                             }
                                             self.renderer.request_render(&[]);
@@ -1381,7 +1389,7 @@ impl Component for SketchBoard {
                                     MouseEventType::Click | MouseEventType::Release if me.button == MouseButton::Primary => {
                                         if self.vector_drag.is_none() {
                                             if self.renderer.hit_test_handle(me.pos).is_none() {
-                                                self.renderer.select_at(me.pos, 10.0);
+                                                self.renderer.select_at(me.pos, 15.0);
                                                 self.renderer.request_render(&[]);
                                                 vector_drag_result = Some(ToolUpdateResult::Redraw);
                                             }
