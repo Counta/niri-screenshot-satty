@@ -260,30 +260,26 @@ impl SimpleComponent for ToolsToolbar {
                 icon_name: "pen-regular".into(),
                 tooltip: None,
             }],
-            vec![
-                GroupableTool {
-                    tool: Tools::Line,
-                    icon_name: "minus-large".into(),
-                    tooltip: None,
-                },
-                GroupableTool {
-                    tool: Tools::Arrow,
-                    icon_name: "arrow-up-right-filled".into(),
-                    tooltip: None,
-                },
-            ],
-            vec![
-                GroupableTool {
-                    tool: Tools::Rectangle,
-                    icon_name: "checkbox-unchecked-regular".into(),
-                    tooltip: None,
-                },
-                GroupableTool {
-                    tool: Tools::Ellipse,
-                    icon_name: "circle-regular".into(),
-                    tooltip: None,
-                },
-            ],
+            vec![GroupableTool {
+                tool: Tools::Line,
+                icon_name: "minus-large".into(),
+                tooltip: None,
+            }],
+            vec![GroupableTool {
+                tool: Tools::Arrow,
+                icon_name: "arrow-up-right-filled".into(),
+                tooltip: None,
+            }],
+            vec![GroupableTool {
+                tool: Tools::Rectangle,
+                icon_name: "checkbox-unchecked-regular".into(),
+                tooltip: None,
+            }],
+            vec![GroupableTool {
+                tool: Tools::Ellipse,
+                icon_name: "circle-regular".into(),
+                tooltip: None,
+            }],
             vec![GroupableTool {
                 tool: Tools::Text,
                 icon_name: "text-case-title-regular".into(),
