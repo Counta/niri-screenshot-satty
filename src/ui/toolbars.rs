@@ -139,20 +139,6 @@ impl SimpleComponent for ToolsToolbar {
             #[watch]
             set_visible: model.visible,
 
-            #[name(original_scale_button)]
-            gtk::Button {
-                set_focusable: false,
-                set_hexpand: false,
-                set_icon_name: "resize-large-regular",
-                connect_clicked[sender] => move |_| {sender.output_sender().emit(ToolbarEvent::ScaleOriginal);},
-            },
-            #[name(fit_to_window_button)]
-            gtk::Button {
-                set_focusable: false,
-                set_hexpand: false,
-                set_icon_name: "page-fit-regular",
-                connect_clicked[sender] => move |_| {sender.output_sender().emit(ToolbarEvent::ScaleFitToWindow);},
-            },
             #[name(reset_button)]
             gtk::Button {
                 set_focusable: false,
@@ -382,8 +368,6 @@ impl SimpleComponent for ToolsToolbar {
 
         type SC = ShortcutCommand;
         let other_commands = vec![
-            (SC::Scale(100), &widgets.original_scale_button),
-            (SC::Scale(0), &widgets.fit_to_window_button),
             (SC::ClearAll, &widgets.reset_button),
             (SC::Undo, &widgets.undo_button),
             (SC::Redo, &widgets.redo_button),
@@ -546,17 +530,6 @@ impl Component for StyleToolbar {
                         relm4::gtk::glib::Propagation::Proceed
                     },
                 },
-            },
-            gtk::Separator {},
-            gtk::Label {
-                set_focusable: false,
-                set_hexpand: false,
-                set_margin_start: 10,
-                set_width_chars: 11,
-
-                #[watch]
-                set_text: &model.output_dimensions,
-                set_tooltip: "Output dimensions (width x height)",
             },
             gtk::Separator {},
             #[name(fill_button)]
