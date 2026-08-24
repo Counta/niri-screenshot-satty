@@ -34,7 +34,7 @@ pub struct StyleToolbar {
     custom_color_pixbuf: Pixbuf,
     color_action: SimpleAction,
     size_action: SimpleAction,
-    size_spin_button: gtk::SpinButton,
+    size_scale: gtk::Scale,
     fill_enabled: bool,
     round_caps_enabled: bool,
     visible: bool,
@@ -473,54 +473,34 @@ impl Component for StyleToolbar {
                 connect_clicked => StyleToolbarInput::ShowColorDialog,
             },
             gtk::Separator {},
-            gtk::Label {
-                set_focusable: false,
-                set_hexpand: false,
-
-                set_text: "x",
-            },
-            #[name(size_spin_button)]
-            gtk::SpinButton {
+            #[name(size_scale)]
+            gtk::Scale {
+                set_orientation: gtk::Orientation::Horizontal,
                 set_focusable: true,
                 set_hexpand: false,
-                set_tooltip: "Edit Annotation Size Factor",
+                set_width_request: 120,
                 set_adjustment: &gtk::Adjustment::new(
                     APP_CONFIG.read().annotation_size_factor() as f64,
-                    0.1, 99.99, // min, max
-                    0.1, 1.0, // step sizes
+                    0.2, 4.0, // min, max
+                    0.05, 0.2, // step sizes
                     0.0),
-                set_climb_rate: 0.1,
-                set_numeric: true,
                 set_digits: 2,
-                set_width_chars: 4,
-                set_alignment: 1.0,
+                set_draw_value: true,
+                set_value_pos: gtk::PositionType::Right,
 
-                connect_value_changed[sender] => move |spin_button| {
-                    let new_value = spin_button.value();
+                connect_value_changed[sender] => move |scale| {
+                    let new_value = scale.value();
                     sender.output_sender().emit(ToolbarEvent::AnnotationSizeFactorChanged(new_value as f32));
                 },
 
                 add_controller = gtk::EventControllerKey {
                     set_propagation_phase: gtk::PropagationPhase::Capture,
-                    connect_key_pressed[sender, size_spin_button] => move |_, keyval, _, _| {
+                    connect_key_pressed[sender] => move |_, keyval, _, _| {
                         if matches!(keyval, Key::Escape | Key::Return | Key::KP_Enter | Key::ISO_Enter) {
                             sender.output_sender().emit(ToolbarEvent::FocusCanvas);
                             return relm4::gtk::glib::Propagation::Stop;
                         }
-
-                        if matches!(keyval, Key::Shift_L | Key::Shift_R) {
-                            size_spin_button.adjustment().set_step_increment(0.01);
-                        } else if matches!(keyval, Key::Control_L | Key::Control_R) {
-                            size_spin_button.adjustment().set_step_increment(1.0);
-                        }
-
                         relm4::gtk::glib::Propagation::Proceed
-                    },
-
-                    connect_key_released[size_spin_button] => move |_, keyval, _, _| {
-                        if matches!(keyval, Key::Shift_L | Key::Shift_R| Key::Control_L | Key::Control_R) {
-                            size_spin_button.adjustment().set_step_increment(0.1);
-                        }
                     },
                 },
             },
@@ -658,7 +638,7 @@ impl Component for StyleToolbar {
                 self.editing = editing;
             }
             StyleToolbarInput::FocusAnnotationSizeFactor => {
-                self.size_spin_button.grab_focus();
+                self.size_scale.grab_focus();
             }
         }
     }
@@ -731,7 +711,7 @@ impl Component for StyleToolbar {
             custom_color_pixbuf,
             color_action: SimpleAction::from(color_action.clone()),
             size_action: SimpleAction::from(size_action.clone()),
-            size_spin_button: gtk::SpinButton::new(None::<&gtk::Adjustment>, 0.1, 2),
+            size_scale: gtk::Scale::new(gtk::Orientation::Horizontal, None::<&gtk::Adjustment>),
             fill_enabled: APP_CONFIG.read().default_fill_shapes(),
             round_caps_enabled: APP_CONFIG.read().default_round_caps(),
             visible: !APP_CONFIG.read().default_hide_toolbars(),
@@ -741,11 +721,11 @@ impl Component for StyleToolbar {
 
         // create widgets
         let widgets = view_output!();
-        model.size_spin_button = widgets.size_spin_button.clone();
+        model.size_scale = widgets.size_scale.clone();
 
         update_hint(
             &shortcut_registry,
-            &widgets.size_spin_button,
+            &widgets.size_scale,
             ShortcutCommand::FocusAnnotationSizeFactor,
         );
         update_hint(
