@@ -473,15 +473,6 @@ impl Component for StyleToolbar {
                 connect_clicked => StyleToolbarInput::ShowColorDialog,
             },
             gtk::Separator {},
-            #[name(size_large_button)]
-            gtk::ToggleButton {
-                set_focusable: false,
-                set_hexpand: false,
-
-                set_label: "L",
-                set_tooltip: "Large size",
-                ActionablePlus::set_action::<SizeAction>: Size::Large,
-            },
             gtk::Label {
                 set_focusable: false,
                 set_hexpand: false,
@@ -752,11 +743,6 @@ impl Component for StyleToolbar {
         let widgets = view_output!();
         model.size_spin_button = widgets.size_spin_button.clone();
 
-        update_hint(
-            &shortcut_registry,
-            &widgets.size_large_button,
-            ShortcutCommand::SelectSize(Size::Large),
-        );
         update_hint(
             &shortcut_registry,
             &widgets.size_spin_button,
