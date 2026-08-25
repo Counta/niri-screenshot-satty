@@ -1,0 +1,13 @@
+// Add this window rule to your ~/.config/niri/config.kdl
+window-rule {
+    match app-id=r#"^org\.satty\.satty$"#
+    open-floating true
+    open-maximized true
+    default-floating-position x=0 y=0
+}
+
+// Add these keybindings to your ~/.config/niri/config.kdl binds section
+binds {
+    Print hotkey-overlay-title="Screenshot & Annotate" { spawn "screenshot-satty"; }
+    Super+Shift+S hotkey-overlay-title="Screenshot & Annotate" { spawn "screenshot-satty"; }
+}

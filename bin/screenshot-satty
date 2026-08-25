@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""
+Screenshot wrapper for Satty with Niri compositor window geometry integration.
+1. Captures screen using grim in uncompressed PPM format.
+2. Queries Niri IPC for active workspace output scale and window layout coordinates.
+3. Injects calculated window bounding boxes into SATTY_ALL_WINDOWS for click-to-snap selection.
+"""
+import subprocess
+import os
+import tempfile
+import json
+
+
+def get_all_windows_rects():
+    screen_w = 1706
+    screen_h = 1066
+    scale = 1.5
+
+    try:
+        out_raw = subprocess.check_output(["niri", "msg", "-j", "outputs"], text=True)
+        outputs = json.loads(out_raw)
+        for _, o in outputs.items():
+            log = o.get("logical", {})
+            if log.get("width") and log.get("height"):
+                screen_w = log.get("width")
+                screen_h = log.get("height")
+                scale = log.get("scale", 1.5)
+                break
+    except Exception:
+        pass
+
+    try:
+        win_raw = subprocess.check_output(["niri", "msg", "-j", "windows"], text=True)
+        windows = json.loads(win_raw)
+    except Exception:
+        windows = []
+
+    active_ws_id = 1
+    try:
+        ws_raw = subprocess.check_output(["niri", "msg", "-j", "workspaces"], text=True)
+        workspaces = json.loads(ws_raw)
+        for ws in workspaces:
+            if ws.get("is_active"):
+                active_ws_id = ws["id"]
+                break
+    except Exception:
+        pass
+
+    ws_windows = [w for w in windows if w.get("workspace_id") == active_ws_id]
+    if not ws_windows:
+        return ""
+
+    focused_win = next((w for w in ws_windows if w.get("is_focused")), ws_windows[0])
+    gap = 16
+
+    rects = []
+
+    floating_wins = [w for w in ws_windows if w.get("is_floating")]
+    tiled_wins = [w for w in ws_windows if not w.get("is_floating")]
+
+    for fw in floating_wins:
+        layout = fw.get("layout", {})
+        w_size = layout.get("window_size", [800, 600])
+        fw_w = int(w_size[0])
+        fw_h = int(w_size[1])
+        fx = max(0, (screen_w - fw_w) // 2)
+        fy = max(0, (screen_h - fw_h) // 2)
+        rects.append(f"{fx * scale},{fy * scale},{fw_w * scale},{fw_h * scale}")
+
+    if tiled_wins:
+        cols = {}
+        for w in tiled_wins:
+            pos = w.get("layout", {}).get("pos_in_scrolling_layout", [1, 1])
+            col_idx = pos[0]
+            if col_idx not in cols:
+                cols[col_idx] = []
+            cols[col_idx].append(w)
+
+        focused_pos = focused_win.get("layout", {}).get("pos_in_scrolling_layout", [1, 1])
+        focused_col_idx = focused_pos[0]
+
+        col_widths = {}
+        for c_idx, c_wins in cols.items():
+            col_widths[c_idx] = max(
+                int(w.get("layout", {}).get("window_size", [829, 999])[0]) for w in c_wins
+            )
+
+        f_w = col_widths.get(focused_col_idx, 829)
+
+        visible_cols = []
+        if f_w >= screen_w - 50:
+            visible_cols = [(focused_col_idx, 0 if f_w >= screen_w - 2 else gap)]
+        else:
+            if focused_col_idx + 1 in cols:
+                r_idx = focused_col_idx + 1
+                r_w = col_widths[r_idx]
+                r_x = max(gap + f_w + gap, screen_w - gap - r_w)
+                visible_cols = [(focused_col_idx, gap), (r_idx, r_x)]
+            elif focused_col_idx - 1 in cols:
+                l_idx = focused_col_idx - 1
+                l_w = col_widths[l_idx]
+                f_x = max(gap + l_w + gap, screen_w - gap - f_w)
+                visible_cols = [(l_idx, gap), (focused_col_idx, f_x)]
+            else:
+                visible_cols = [(focused_col_idx, gap)]
+
+        for c_idx, c_x in visible_cols:
+            c_wins = sorted(
+                cols[c_idx],
+                key=lambda w: w.get("layout", {}).get("pos_in_scrolling_layout", [1, 1])[1],
+            )
+            total_wins_h = sum(
+                int(w.get("layout", {}).get("window_size", [829, 999])[1]) for w in c_wins
+            ) + (len(c_wins) - 1) * gap
+            top_y = max(gap, screen_h - total_wins_h - gap)
+
+            cur_y = top_y
+            for w in c_wins:
+                w_size = w.get("layout", {}).get("window_size", [829, 999])
+                w_w = int(w_size[0])
+                w_h = int(w_size[1])
+
+                if w_w >= screen_w - 2:
+                    final_x = 0
+                    final_y = 0 if w_h >= screen_h - 2 else (screen_h - w_h)
+                    rects.append(f"{final_x * scale},{final_y * scale},{w_w * scale},{w_h * scale}")
+                else:
+                    rects.append(f"{c_x * scale},{cur_y * scale},{w_w * scale},{w_h * scale}")
+                cur_y += w_h + gap
+
+    return ";".join(rects)
+
+
+def main():
+    with tempfile.NamedTemporaryFile(suffix=".ppm", delete=False) as tmp:
+        full_screenshot_path = tmp.name
+
+    try:
+        subprocess.run(["grim", "-t", "ppm", full_screenshot_path], check=True)
+        all_wins = get_all_windows_rects()
+
+        env = os.environ.copy()
+        env["SATTY_ALL_WINDOWS"] = all_wins
+
+        subprocess.run(
+            ["satty", "--filename", full_screenshot_path, "--fullscreen", "current-screen"],
+            env=env,
+        )
+    finally:
+        if os.path.exists(full_screenshot_path):
+            os.remove(full_screenshot_path)
+
+
+if __name__ == "__main__":
+    main()
