@@ -7,8 +7,23 @@ Screenshot wrapper for Satty with Niri compositor window geometry integration.
 """
 import subprocess
 import os
+import re
 import tempfile
 import json
+
+
+def get_niri_gaps() -> float:
+    config_path = os.path.expanduser("~/.config/niri/config.kdl")
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                content = f.read()
+                m = re.search(r"^\s*gaps\s+(\d+(?:\.\d+)?)", content, re.MULTILINE)
+                if m:
+                    return float(m.group(1))
+        except Exception:
+            pass
+    return 16.0
 
 
 def get_all_windows_rects():
@@ -51,7 +66,7 @@ def get_all_windows_rects():
         return ""
 
     focused_win = next((w for w in ws_windows if w.get("is_focused")), ws_windows[0])
-    gap = 16
+    gap = get_niri_gaps()
 
     rects = []
 
